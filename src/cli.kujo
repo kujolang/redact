@@ -123,7 +123,11 @@ func cmd_sanitize(input_path, policy, audit_dir, parsed, unsafe, emit_output) {
         print("ERROR: " + doc_res["error"])
         return 1
     }
-    doc := doc_res["document"]
+    return sanitize_document(doc_res["document"], policy, audit_dir, parsed, unsafe, emit_output)
+}
+
+func sanitize_document(doc, policy, audit_dir, parsed, unsafe, emit_output) {
+    input_path := doc["source_path"]
     out_path := normalize_cli_path(flag(parsed, "out", default_output_path(input_path)))
     output_check := validate_output_path(input_path, out_path)
     if output_check["ok"] == false {
@@ -236,7 +240,8 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
         print("ERROR: pack input is not a folder: " + folder)
         return 1
     }
-    out_dir := normalize_cli_path(flag(parsed, "out", "redact-pack"))
+    mut out_dir := normalize_cli_path(flag(parsed, "out", "redact-pack"))
+    while len(out_dir) > 1&&ends_with(out_dir, "/") {out_dir = substring(out_dir, 0, len(out_dir) - 1)}
     out_check := validate_directory_target(out_dir, "pack output directory")
     if out_check["ok"] == false {
         print("ERROR: " + out_check["error"])
@@ -250,47 +255,13 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
         print("ERROR: pack output directory must differ from the input folder")
         return 1
     }
-    files := list_dir(folder)
-    files = sort(files)
-    // Validate every eligible member before creating or populating the pack.
-    // cmd_sanitize reloads each file so its normal checks still apply at use time.
-    mut eligible := 0
-    mut input_bytes := 0
-    mut index := 0
-    while index < len(files) {
-        name := files[index]
-        path := folder + "/" + name
-        if ends_with(to_lower(name), ".md")||ends_with(to_lower(name), ".txt") {
-            if path_has_symlink_component(path) {
-                print("ERROR: pack member must not contain symbolic links: " + path)
-                return 1
-            }
-            if path_is_dir(path) {
-                index = index + 1
-                continue
-            }
-            checked := load_document(path)
-            if checked["ok"] == false {
-                print("ERROR: pack member " + name + ": " + checked["error"])
-                return 1
-            }
-            eligible = eligible + 1
-            if eligible > MAX_PACK_FILES {
-                print("ERROR: pack exceeds the 256-file limit")
-                return 1
-            }
-            input_bytes = input_bytes + byte_length(checked["document"]["content"])
-            if input_bytes > MAX_PACK_INPUT_BYTES {
-                print("ERROR: pack exceeds the 16777216-byte aggregate input limit")
-                return 1
-            }
-        }
-        index = index + 1
-    }
-    if eligible == 0 {
-        print("ERROR: pack input contains no supported .txt or .md files")
+    captured := capture_pack_members(folder)
+    if captured["ok"] == false {
+        print("ERROR: " + captured["error"])
         return 1
     }
+    members := captured["members"]
+    files := captured["names"]
     parent := parent_of(out_dir)
     if parent == "" {parent = "."}
     ensure_dir(parent)
@@ -311,27 +282,23 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
     mut staged_names := []
     mut audit_runs := []
     mut i := 0
-    while i < len(files) {
-        name := files[i]
-        path := folder + "/" + name
-        if path_is_dir(path) == false&&(ends_with(to_lower(name), ".md")||ends_with(to_lower(name), ".txt")) {
-            out_path := stage + "/" + name
-            local := {"flags": {"out": out_path}, "positionals": [path]}
-            result := 1
-            try {
-                result = cmd_sanitize(path, policy, audit_dir, local, unsafe, false)
-            } except err {
-                print("ERROR: pack member could not be processed: " + name)
-            }
-            if type(result) == "dict"&&result["ok"] {
-                processed = processed + 1
-                staged_names = push(staged_names, name)
-                audit_runs = push(audit_runs, result["run_dir"])
-            } else {
-                failed = failed + 1
-            }
+    for member in members {
+        name := member["name"]
+        out_path := stage + "/" + name
+        local := {"flags": {"out": out_path}}
+        mut result := 1
+        try {
+            result = sanitize_document(member["document"], policy, audit_dir, local, unsafe, false)
+        } except err {
+            print("ERROR: pack member could not be processed: " + name)
         }
-        i = i + 1
+        if type(result) == "dict"&&result["ok"] {
+            processed = processed + 1
+            staged_names = push(staged_names, name)
+            audit_runs = push(audit_runs, result["run_dir"])
+        } else {
+            failed = failed + 1
+        }
     }
     if failed > 0 {
         cleanup_pack_stage(stage, files)
@@ -410,6 +377,44 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
     }))
     if audit_failed > 0 {return 1}
     return 0
+}
+
+func capture_pack_members(folder) {
+    mut members := []
+    mut names := []
+    mut input_bytes := 0
+    mut cursor := ""
+    mut more := true
+    while more {
+        page := list_dir_page(folder, cursor, 1024, "")
+        for name in page["entries"] {
+            cursor = name
+            lower_name := to_lower(name)
+            if ends_with(lower_name, ".md") == false&&ends_with(lower_name, ".txt") == false {continue}
+            path := folder + "/" + name
+            if path_has_symlink_component(path) {
+                return {"ok": false, "error": "pack member must not contain symbolic links: " + path}
+            }
+            if path_is_dir(path) {continue}
+            if len(names) >= MAX_PACK_FILES {
+                return {"ok": false, "error": "pack exceeds the 256-file limit"}
+            }
+            loaded := load_document(path)
+            if loaded["ok"] == false {
+                return {"ok": false, "error": "pack member " + name + ": " + loaded["error"]}
+            }
+            document := loaded["document"]
+            input_bytes = input_bytes + byte_length(document["content"])
+            if input_bytes > MAX_PACK_INPUT_BYTES {
+                return {"ok": false, "error": "pack exceeds the 16777216-byte aggregate input limit"}
+            }
+            names = push(names, name)
+            members = push(members, {"name": name, "document": document})
+        }
+        more = page["truncated"]
+    }
+    if len(names) == 0 {return {"ok": false, "error": "pack input contains no supported .txt or .md files"}}
+    return {"ok": true, "members": members, "names": names}
 }
 
 func cleanup_pack_stage(stage, names) {
