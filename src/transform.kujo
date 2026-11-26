@@ -26,11 +26,13 @@ export func transform_document(doc, detections, policy) {
             continue
         }
         key := category + ":" + original
+        mut role := ""
+        if action == "role-preserve" {role = policy_role(policy, original, "")}
         replacement := ""
         if has_key(replacements, key) == 1 {
             replacement = replacements[key]
         } else {
-            replacement = replacement_for(category, original, action, counters, policy)
+            replacement = replacement_for(category, original, action, counters, role)
             replacements[key] := replacement
             counters = bump_counter(counters, category)
         }
@@ -46,12 +48,14 @@ export func transform_document(doc, detections, policy) {
             "matched_value_hash": value_hash(original),
             "action": action,
             "replacement": replacement,
+            "operator_role_replacement": role != "",
             "reason": "policy " + policy["name"] + " maps " + category + " to " + action
         })
         transformations = push(transformations, {
             "category": category,
             "matched_value_hash": value_hash(original),
             "replacement": replacement,
+            "operator_role_replacement": role != "",
             "occurrences": n,
             "span_start": d["span_start"],
             "span_end": d["span_end"]
@@ -74,7 +78,7 @@ export func transform_document(doc, detections, policy) {
     }
 }
 
-func replacement_for(category, original, action, counters, policy) {
+func replacement_for(category, original, action, counters, role) {
     if action == "remove" {
         return ""
     }
@@ -89,7 +93,6 @@ func replacement_for(category, original, action, counters, policy) {
     }
     idx := next_index(counters, category)
     if action == "role-preserve" {
-        role := policy_role(policy, original, "")
         if role != "" {
             return "[" + to_upper_token(role) + "]"
         }

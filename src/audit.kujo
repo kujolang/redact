@@ -116,42 +116,54 @@ export func audit_input(run_dir, doc) {
     write_file_atomic_beneath(run_dir, "input-manifest.json", to_json_pretty(manifest), true)
 }
 
-export func audit_detections(run_dir, detections, unsafe_store_originals) {
-    mut i := 0
-    while i < len(detections) {
-        d := detections[i]
-        entry := {
-            "detector_id": d["detector_id"],
-            "category": d["category"],
-            "span_start": d["span_start"],
-            "span_end": d["span_end"],
-            "matched_value_hash": d["matched_value_hash"],
-            "confidence": d["confidence"],
-            "reason": d["reason"],
-            "suggested_action": d["suggested_action"]
-        }
-        if unsafe_store_originals {
-            entry["original"] := d["value"]
-        }
-        append_text(run_dir + "/detections.jsonl", json_line(entry))
-        i = i + 1
+func detection_entry(detection, unsafe_store_originals) {
+    entry := {
+        "detector_id": detection["detector_id"],
+        "category": detection["category"],
+        "span_start": detection["span_start"],
+        "span_end": detection["span_end"],
+        "matched_value_hash": detection["matched_value_hash"],
+        "confidence": detection["confidence"],
+        "reason": detection["reason"],
+        "suggested_action": detection["suggested_action"]
     }
+    if unsafe_store_originals {entry["original"] := detection["value"]}
+    return entry
+}
+
+func append_audit_events(path, events, detections, unsafe_store_originals) {
+    mut lines := []
+    mut bytes := 0
+    for event in events {
+        row := event
+        if detections {
+            row = detection_entry(event, unsafe_store_originals)
+        } else if has_key(row, "operator_role_replacement")&&row["operator_role_replacement"] {
+            row["replacement"] := "[POLICY_ROLE]"
+        }
+        line := json_line(row)
+        length := byte_length(line)
+        if len(lines) > 0&&bytes + length > 65536 {
+            append_text(path, join(lines, ""))
+            lines = []
+            bytes = 0
+        }
+        lines = push(lines, line)
+        bytes = bytes + length
+    }
+    if len(lines) > 0 {append_text(path, join(lines, ""))}
+}
+
+export func audit_detections(run_dir, detections, unsafe_store_originals) {
+    append_audit_events(run_dir + "/detections.jsonl", detections, true, unsafe_store_originals)
 }
 
 export func audit_decisions(run_dir, decisions) {
-    mut i := 0
-    while i < len(decisions) {
-        append_text(run_dir + "/decisions.jsonl", json_line(decisions[i]))
-        i = i + 1
-    }
+    append_audit_events(run_dir + "/decisions.jsonl", decisions, false, false)
 }
 
 export func audit_transformations(run_dir, transformations) {
-    mut i := 0
-    while i < len(transformations) {
-        append_text(run_dir + "/transformations.jsonl", json_line(transformations[i]))
-        i = i + 1
-    }
+    append_audit_events(run_dir + "/transformations.jsonl", transformations, false, false)
 }
 
 export func audit_verify(run_dir, report) {

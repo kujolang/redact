@@ -41,6 +41,24 @@ assert stat.S_IMODE(run.stat().st_mode) == 0o700
 assert all("original" not in json.loads(line) for line in (run / "detections.jsonl").read_text().splitlines())
 PY_SEALED
 
+printf '%s\n' 'schemaVersion: redact-policy/v1' 'name: role-privacy' 'person_names: role-preserve' \
+  'terms:' '  person_names:' '    - SyntheticPerson' 'roles:' '  SyntheticPerson: ConfidentialRoleLabel' > "$TEST_TMP/role.policy.yaml"
+printf '%s\n' 'Contact SyntheticPerson.' > "$TEST_TMP/role.txt"
+"$KUJO_BIN" run redact.kujo sanitize "$TEST_TMP/role.txt" --policy "$TEST_TMP/role.policy.yaml" \
+  --audit-dir "$TEST_TMP/role-audit" --out "$TEST_TMP/role-output.txt" > "$TEST_TMP/role-summary.json"
+python3 - "$TEST_TMP/role-summary.json" <<'PY_ROLE'
+import json
+from pathlib import Path
+import sys
+
+summary = json.loads(Path(sys.argv[1]).read_text())
+run = Path(summary["audit_dir"])
+assert "[CONFIDENTIALROLELABEL]" in Path(summary["output"]).read_text()
+for name in ("decisions.jsonl", "transformations.jsonl"):
+    entries = [json.loads(line) for line in (run / name).read_text().splitlines()]
+    assert entries[0]["replacement"] == "[POLICY_ROLE]"
+PY_ROLE
+
 expect_failure "stdin input ('-') is not supported" stdin \
   "$KUJO_BIN" run redact.kujo scan - --policy fixtures/sample.policy.yaml --audit-dir "$TEST_TMP/stdin-audit"
 test ! -e "$TEST_TMP/stdin-audit"
