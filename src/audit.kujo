@@ -1,4 +1,4 @@
-from src.util import ensure_dir, append_text, json_line, content_hash, validate_directory_target, restrict_local_directory
+from src.util import ensure_dir, append_text, json_line, content_hash, validate_directory_target, restrict_local_directory, base_of, parent_of, normalize_cli_path
 from src.version import AUDIT_SCHEMA_VERSION, PRODUCT_VERSION
 
 export func audit_start(root, command, input_path, policy, unsafe_store_originals) {
@@ -177,10 +177,15 @@ export func audit_output(run_dir, out_path, content) {
 // audit can be distinguished from a missing or changed published member.
 export func audit_pack_publication(run_dir, out_path, content, status) {
     output_hash := content_hash(content)
+    pack_dir := parent_of(out_path)
+    root := parent_of(pack_dir)
+    if root == "" {root = "."}
+    resolved_output := normalize_cli_path(join_path(path_absolute(root),base_of(pack_dir),base_of(out_path)))
     write_file_atomic_beneath(run_dir, "pack-publication.json", to_json_pretty({
         "schemaVersion": "redact-pack-publication/v1",
         "status": status,
         "output_path": out_path,
+        "resolved_output_path": resolved_output,
         "content_hash": output_hash,
         "length": len(content)
     }), true)

@@ -32,6 +32,17 @@ with tempfile.TemporaryDirectory(prefix="redact-reconcile-tests-") as temp:
         "content_hash": digest, "length": 16}), encoding="utf-8")
     (run / "hashes.json").write_text(json.dumps({"output": digest}), encoding="utf-8")
     assert reconcile.classify(run) == "complete"
+    intent["output_path"] = "relative-to-original-run/member.txt"
+    intent["resolved_output_path"] = str(output)
+    path.write_text(json.dumps(intent), encoding="utf-8")
+    (run / "output-manifest.json").write_text(json.dumps({"output_path": intent["output_path"],
+        "content_hash": digest, "length": 16}), encoding="utf-8")
+    assert reconcile.classify(run) == "complete", "new receipts resolve across working directories"
+    intent["resolved_output_path"] = "unexpected-relative-path"
+    path.write_text(json.dumps(intent), encoding="utf-8")
+    assert reconcile.classify(run) == "needs_review", "invalid resolution metadata fails safely"
+    intent["resolved_output_path"] = str(output)
+    path.write_text(json.dumps(intent), encoding="utf-8")
     output.write_text("changed member", encoding="utf-8")
     assert reconcile.classify(run) == "needs_review"
     assert output.read_text(encoding="utf-8") == "changed member", "reconciliation changed output"
