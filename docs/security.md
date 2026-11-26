@@ -46,7 +46,8 @@ or assume an incomplete audit is complete. The read-only
 and reports `matching_pending`, `recoverable_published`, `not_published`, or
 `needs_review` without changing either output or audit. Matching a pending
 hash cannot prove Redact published the directory: a pre-existing collision
-might have identical bytes. An audit and pack still have no joint
+might have identical bytes. New receipts record the resolved output path, so
+reconciliation can run from another working directory. An audit and pack still have no joint
 transaction. Hostile writers on the same host are not an established security
 boundary.
 
@@ -88,6 +89,10 @@ Default audits exclude raw detected values. Detection events store a SHA-256
 value hash, category, detector, spans, confidence, reason, and action. The safe
 policy snapshot stores actions, dictionary/role counts, and a source-policy
 hash—not dictionary entries or role names.
+
+On POSIX, new audit runs and pack staging directories verify mode 0700 before
+writing artifacts. On Windows, use a parent with an appropriate user ACL.
+Operator-supplied role labels are masked in durable audit events.
 
 Audits may still expose sensitive metadata through source/output paths, policy
 names, timing, hashes, counts, category presence, transformations, and residual
