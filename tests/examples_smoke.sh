@@ -68,6 +68,21 @@ mv "$TEST_TMP/original-pack-member" "$first_output"
 python3 scripts/reconcile-pack-audits.py --audit-dir "$TEST_TMP/pack-audit-a" | \
   jq -e '.counts.complete == 2' >/dev/null
 
+mkdir "$TEST_TMP/paged-input" "$TEST_TMP/paged-caller"
+for index in $(seq -w 1 1024); do
+  : > "$TEST_TMP/paged-input/ignored-$index.stub"
+done
+cp "$ROOT/examples/pack/input-b.txt" "$TEST_TMP/paged-input/z-member.TXT"
+(
+  cd "$TEST_TMP/paged-caller"
+  "$KUJO_BIN" run "$ROOT/redact.kujo" pack "$TEST_TMP/paged-input" --policy "$ROOT/examples/policy.yaml" \
+    --out published/ --audit-dir "$TEST_TMP/paged-audit"
+) > "$TEST_TMP/paged.json"
+jq -e '.processed == 1 and .published == true and .auditComplete == true' "$TEST_TMP/paged.json" >/dev/null
+test -f "$TEST_TMP/paged-caller/published/z-member.TXT"
+python3 scripts/reconcile-pack-audits.py --audit-dir "$TEST_TMP/paged-audit" | \
+  jq -e '.counts.complete == 1 and .counts.needs_review == 0' >/dev/null
+
 if "$KUJO_BIN" run redact.kujo scan examples/synthetic-note.md --policy examples/unsupported-nested-policy.yaml --audit-dir "$TEST_TMP/nested-audit" > "$TEST_TMP/nested.out" 2>&1; then
   echo "unsupported nested example unexpectedly succeeded" >&2
   exit 1

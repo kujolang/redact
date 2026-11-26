@@ -170,6 +170,33 @@ export func validate_directory_target(path, label) {
     return {"ok": true}
 }
 
+func resolved_requested_path(path) {
+    mut ancestor := path
+    mut tail := []
+    while path_exists(ancestor) == false {
+        name := base_of(ancestor)
+        if name == "" {return ""}
+        tail = push(tail, name)
+        ancestor = parent_of(ancestor)
+        if ancestor == "" {ancestor = "."}
+    }
+    mut resolved := normalize_cli_path(path_absolute(ancestor))
+    mut index := len(tail)
+    while index > 0 {
+        index = index - 1
+        resolved = normalize_cli_path(join_path(resolved, tail[index]))
+    }
+    if starts_with(os_getcwd(), "/") == false {resolved = to_lower(resolved)}
+    return resolved
+}
+
+export func paths_overlap(first, second) {
+    left := resolved_requested_path(first)
+    right := resolved_requested_path(second)
+    if left == ""||right == "" {return false}
+    return left == right||starts_with(left, right + "/")||starts_with(right, left + "/")
+}
+
 export func restrict_local_directory(path) {
     // Windows retains the ACL inherited from the operator-controlled parent.
     if starts_with(os_getcwd(), "/") == false {return true}

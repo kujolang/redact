@@ -13,6 +13,14 @@ export func load_document(path) {
     if path_has_symlink_component(path) {
         return {"ok": false, "error": "input path must not contain symbolic links: " + path}
     }
+    ext := ext_of(path)
+    input_type := "text"
+    if ext == ".md" {
+        input_type = "markdown"
+    }
+    if ext != ".txt"&&ext != ".md" {
+        return {"ok": false, "error": "unsupported input type; Redact 1.x accepts only .txt and .md files: " + path}
+    }
     if file_exists(path)&&path_is_file(path) == false {
         return {"ok": false, "error": "input path is not a regular file: " + path}
     }
@@ -22,14 +30,6 @@ export func load_document(path) {
     loaded := read_text_bounded(path, MAX_INPUT_BYTES)
     if loaded["ok"] == false {
         return loaded
-    }
-    ext := ext_of(path)
-    input_type := "text"
-    if ext == ".md" {
-        input_type = "markdown"
-    }
-    if ext != ".txt"&&ext != ".md" {
-        return {"ok": false, "error": "unsupported input type; Redact 1.x accepts only .txt and .md files: " + path}
     }
     text := loaded["text"]
     return {
@@ -46,7 +46,7 @@ export func load_document(path) {
 }
 
 export func validate_output_path(input_path, output_path) {
-    if output_path == ""||output_path == "-" {
+    if output_path == ""||output_path == "-"||ends_with(output_path,"/") {
         return {"ok": false, "error": "output must be a local file path"}
     }
     if path_has_traversal(output_path) {

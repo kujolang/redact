@@ -104,6 +104,16 @@ expect_failure "input exceeds the 1048576-byte" pack-preflight \
   "$KUJO_BIN" run redact.kujo pack "$TEST_TMP/pack-input" --policy fixtures/sample.policy.yaml --out "$TEST_TMP/invalid-pack" --audit-dir "$TEST_TMP/pack-audit"
 test ! -e "$TEST_TMP/invalid-pack"
 test ! -e "$TEST_TMP/pack-audit"
+expect_failure "pack output must be separate" pack-audit-overlap \
+  "$KUJO_BIN" run redact.kujo pack "$TEST_TMP/pack-input" --policy basic \
+  --out "$TEST_TMP/colliding-pack" --audit-dir "$TEST_TMP/colliding-pack/audit"
+test ! -e "$TEST_TMP/colliding-pack"
+run_audit="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["audit_dir"])' "$TEST_TMP/private-scan.json")"
+cp "$run_audit/run.json" "$TEST_TMP/original-run.json"
+expect_failure "output must be separate" mixed-run \
+  "$KUJO_BIN" run redact.kujo sanitize fixtures/sample.md --policy basic \
+  --out "$run_audit/run.json" --audit-dir "$TEST_TMP/private-audit"
+cmp "$run_audit/run.json" "$TEST_TMP/original-run.json"
 expect_failure "no supported .txt or .md files" empty-pack \
   "$KUJO_BIN" run redact.kujo pack "$TEST_TMP/empty-pack" --policy fixtures/sample.policy.yaml --out "$TEST_TMP/empty-output" --audit-dir "$TEST_TMP/empty-audit"
 test ! -e "$TEST_TMP/empty-output"

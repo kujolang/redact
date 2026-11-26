@@ -3,7 +3,7 @@ from src.detect import detect_document
 from src.document import MAX_OUTPUT_BYTES, load_document, validate_output_content, validate_output_path
 from src.policy import load_policy
 from src.transform import transform_document
-from src.util import content_hash, ensure_dir, get_or, normalize_cli_path, parent_of, path_has_symlink_component, path_has_traversal, truthy, validate_directory_target, restrict_local_directory
+from src.util import content_hash, ensure_dir, get_or, normalize_cli_path, parent_of, path_has_symlink_component, path_has_traversal, truthy, validate_directory_target, restrict_local_directory, paths_overlap, base_of
 from src.verify import verify_document
 from src.version import CLI_SCHEMA_VERSION, PRODUCT_VERSION
 
@@ -138,6 +138,10 @@ func sanitize_document(doc, policy, audit_dir, parsed, unsafe, emit_output) {
         print("ERROR: output path must not overwrite the policy file: " + out_path)
         return 1
     }
+    if paths_overlap(out_path, audit_dir + "/runs") {
+        print("ERROR: output must be separate from the audit runs directory")
+        return 1
+    }
     audit := audit_start(audit_dir, "sanitize", input_path, policy, unsafe)
     if audit["ok"] == false {
         print("ERROR: " + audit["error"])
@@ -167,8 +171,9 @@ func sanitize_document(doc, policy, audit_dir, parsed, unsafe, emit_output) {
         return 1
     }
     parent := parent_of(out_path)
-    if parent != "" {ensure_dir(parent)}
-    write_file_atomic(out_path, out_doc["content"], true)
+    if parent == "" {parent = "."}
+    ensure_dir(parent)
+    write_file_atomic_beneath(path_absolute(parent),base_of(out_path),out_doc["content"],true)
     audit_decisions(audit["run_dir"], transformed["decisions"])
     audit_transformations(audit["run_dir"], transformed["transformations"])
     audit_verify(audit["run_dir"], report)
@@ -253,6 +258,10 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
     }
     if out_dir == folder {
         print("ERROR: pack output directory must differ from the input folder")
+        return 1
+    }
+    if paths_overlap(out_dir, audit_dir + "/runs") {
+        print("ERROR: pack output must be separate from the audit runs directory")
         return 1
     }
     captured := capture_pack_members(folder)
