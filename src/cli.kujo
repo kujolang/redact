@@ -3,7 +3,7 @@ from src.detect import detect_document
 from src.document import MAX_OUTPUT_BYTES, load_document, validate_output_content, validate_output_path
 from src.policy import load_policy
 from src.transform import transform_document
-from src.util import content_hash, ensure_dir, get_or, normalize_cli_path, parent_of, path_has_symlink_component, path_has_traversal, truthy, validate_directory_target
+from src.util import content_hash, ensure_dir, get_or, normalize_cli_path, parent_of, path_has_symlink_component, path_has_traversal, truthy, validate_directory_target, restrict_local_directory
 from src.verify import verify_document
 from src.version import CLI_SCHEMA_VERSION, PRODUCT_VERSION
 
@@ -301,7 +301,8 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
         print("ERROR: cannot create private pack staging directory")
         return 1
     }
-    if stage == ""||path_has_symlink_component(stage) {
+    if stage == ""||path_has_symlink_component(stage)||restrict_local_directory(stage) == false {
+        if stage != "" && path_has_symlink_component(stage) == false {cleanup_pack_stage(stage, [])}
         print("ERROR: unsafe pack staging directory")
         return 1
     }

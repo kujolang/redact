@@ -1,4 +1,4 @@
-from src.util import ensure_dir, append_text, json_line, content_hash, validate_directory_target
+from src.util import ensure_dir, append_text, json_line, content_hash, validate_directory_target, restrict_local_directory
 from src.version import AUDIT_SCHEMA_VERSION, PRODUCT_VERSION
 
 export func audit_start(root, command, input_path, policy, unsafe_store_originals) {
@@ -6,7 +6,6 @@ export func audit_start(root, command, input_path, policy, unsafe_store_original
     run_dir := root + "/runs/" + run_id
     checked := validate_directory_target(run_dir, "audit run directory")
     if checked["ok"] == false {return checked}
-    ensure_dir(run_dir)
     run := {
         "tool": "redact",
         "productVersion": PRODUCT_VERSION,
@@ -20,16 +19,43 @@ export func audit_start(root, command, input_path, policy, unsafe_store_original
         "deterministic": true,
         "unsafeOriginalsStored": unsafe_store_originals
     }
-    write_file_atomic(run_dir + "/run.json", to_json_pretty(run), true)
-    write_file_atomic(run_dir + "/policy.snapshot.yaml", safe_policy_snapshot(policy), true)
-    write_file_atomic(run_dir + "/detections.jsonl", "", true)
-    write_file_atomic(run_dir + "/decisions.jsonl", "", true)
-    write_file_atomic(run_dir + "/transformations.jsonl", "", true)
-    write_file_atomic(run_dir + "/warnings.jsonl", "", true)
+    warnings := ""
     if unsafe_store_originals {
-        append_text(run_dir + "/warnings.jsonl", json_line({
+        warnings = json_line({
             "warning": "DANGER: --unsafe-store-originals stored raw detected values in detections.jsonl; isolate and delete this audit run after review"
-        }))
+        })
+    }
+    artifacts := {
+        "run.json": to_json_pretty(run),
+        "policy.snapshot.yaml": safe_policy_snapshot(policy),
+        "detections.jsonl": "",
+        "decisions.jsonl": "",
+        "transformations.jsonl": "",
+        "warnings.jsonl": warnings
+    }
+    mut stage := ""
+    mut published := false
+    try {
+        runs := root + "/runs"
+        ensure_dir(runs)
+        stage = create_temp_dir(runs, ".redact-audit-")
+        if restrict_local_directory(stage) {
+            for name in keys(artifacts) {
+                write_file_atomic_beneath(stage, name, artifacts[name], false)
+            }
+            published = publish_directory_noreplace(stage, run_dir)
+        }
+    } except error {
+        published = false
+    }
+    if published == false {
+        if stage != "" {
+            for name in keys(artifacts) {
+                try {delete_file(stage + "/" + name)} except error {}
+            }
+            try {os_rmdir(stage)} except error {}
+        }
+        return {"ok": false, "error": "could not create a private audit run"}
     }
     return {"ok": true, "run_dir": run_dir, "run_id": run_id}
 }
@@ -87,7 +113,7 @@ export func audit_input(run_dir, doc) {
         "length": len(doc["content"]),
         "warnings": doc["warnings"]
     }
-    write_file_atomic(run_dir + "/input-manifest.json", to_json_pretty(manifest), true)
+    write_file_atomic_beneath(run_dir, "input-manifest.json", to_json_pretty(manifest), true)
 }
 
 export func audit_detections(run_dir, detections, unsafe_store_originals) {
@@ -129,7 +155,7 @@ export func audit_transformations(run_dir, transformations) {
 }
 
 export func audit_verify(run_dir, report) {
-    write_file_atomic(run_dir + "/verifier-report.json", to_json_pretty(report), true)
+    write_file_atomic_beneath(run_dir, "verifier-report.json", to_json_pretty(report), true)
 }
 
 export func audit_output(run_dir, out_path, content) {
@@ -140,8 +166,8 @@ export func audit_output(run_dir, out_path, content) {
         "content_hash": output_hash,
         "length": len(content)
     }
-    write_file_atomic(run_dir + "/output-manifest.json", to_json_pretty(manifest), true)
-    write_file_atomic(run_dir + "/hashes.json", to_json_pretty({
+    write_file_atomic_beneath(run_dir, "output-manifest.json", to_json_pretty(manifest), true)
+    write_file_atomic_beneath(run_dir, "hashes.json", to_json_pretty({
         "output": output_hash
     }), true)
 }
@@ -151,7 +177,7 @@ export func audit_output(run_dir, out_path, content) {
 // audit can be distinguished from a missing or changed published member.
 export func audit_pack_publication(run_dir, out_path, content, status) {
     output_hash := content_hash(content)
-    write_file_atomic(run_dir + "/pack-publication.json", to_json_pretty({
+    write_file_atomic_beneath(run_dir, "pack-publication.json", to_json_pretty({
         "schemaVersion": "redact-pack-publication/v1",
         "status": status,
         "output_path": out_path,

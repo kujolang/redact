@@ -24,6 +24,23 @@ expect_failure() {
   grep -Fq -- "$expected" "$TEST_TMP/$name.out"
 }
 
+(
+  umask 022
+  "$KUJO_BIN" run redact.kujo scan fixtures/sample.md --policy fixtures/sample.policy.yaml \
+    --audit-dir "$TEST_TMP/private-audit"
+) > "$TEST_TMP/private-scan.json"
+python3 - "$TEST_TMP/private-scan.json" <<'PY_SEALED'
+import json
+from pathlib import Path
+import stat
+import sys
+
+summary = json.loads(Path(sys.argv[1]).read_text())
+run = Path(summary["audit_dir"])
+assert stat.S_IMODE(run.stat().st_mode) == 0o700
+assert all("original" not in json.loads(line) for line in (run / "detections.jsonl").read_text().splitlines())
+PY_SEALED
+
 expect_failure "stdin input ('-') is not supported" stdin \
   "$KUJO_BIN" run redact.kujo scan - --policy fixtures/sample.policy.yaml --audit-dir "$TEST_TMP/stdin-audit"
 test ! -e "$TEST_TMP/stdin-audit"

@@ -170,6 +170,17 @@ export func validate_directory_target(path, label) {
     return {"ok": true}
 }
 
+export func restrict_local_directory(path) {
+    // Windows retains the ACL inherited from the operator-controlled parent.
+    if starts_with(os_getcwd(), "/") == false {return true}
+    try {
+        receipt := io_set_permissions(path, 448)
+        return receipt["verified"] == true
+    } except error {
+        return false
+    }
+}
+
 export func append_text(path, content) {
     parent := parent_of(path)
     if parent != "" {
