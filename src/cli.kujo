@@ -173,7 +173,7 @@ func sanitize_document(doc, policy, audit_dir, parsed, unsafe, emit_output) {
     parent := parent_of(out_path)
     if parent == "" {parent = "."}
     ensure_dir(parent)
-    write_file_atomic_beneath(path_absolute(parent),base_of(out_path),out_doc["content"],true)
+    write_file_atomic_beneath(path_absolute(parent), base_of(out_path), out_doc["content"], true)
     audit_decisions(audit["run_dir"], transformed["decisions"])
     audit_transformations(audit["run_dir"], transformed["transformations"])
     audit_verify(audit["run_dir"], report)
@@ -282,7 +282,7 @@ func cmd_pack(folder, policy, audit_dir, parsed, unsafe) {
         return 1
     }
     if stage == ""||path_has_symlink_component(stage)||restrict_local_directory(stage) == false {
-        if stage != "" && path_has_symlink_component(stage) == false {cleanup_pack_stage(stage, [])}
+        if stage != ""&&path_has_symlink_component(stage) == false {cleanup_pack_stage(stage, [])}
         print("ERROR: unsafe pack staging directory")
         return 1
     }

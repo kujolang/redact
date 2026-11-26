@@ -192,7 +192,7 @@ export func audit_pack_publication(run_dir, out_path, content, status) {
     pack_dir := parent_of(out_path)
     root := parent_of(pack_dir)
     if root == "" {root = "."}
-    resolved_output := normalize_cli_path(join_path(path_absolute(root),base_of(pack_dir),base_of(out_path)))
+    resolved_output := normalize_cli_path(join_path(path_absolute(root), base_of(pack_dir), base_of(out_path)))
     write_file_atomic_beneath(run_dir, "pack-publication.json", to_json_pretty({
         "schemaVersion": "redact-pack-publication/v1",
         "status": status,

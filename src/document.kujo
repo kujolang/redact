@@ -46,7 +46,7 @@ export func load_document(path) {
 }
 
 export func validate_output_path(input_path, output_path) {
-    if output_path == ""||output_path == "-"||ends_with(output_path,"/") {
+    if output_path == ""||output_path == "-"||ends_with(output_path, "/") {
         return {"ok": false, "error": "output must be a local file path"}
     }
     if path_has_traversal(output_path) {
