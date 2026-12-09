@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import sys
+from functools import cache
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -17,6 +18,7 @@ def slug(text: str) -> str:
     return re.sub(r"[\s\-]+", "-", text).strip("-")
 
 
+@cache
 def anchors(path: Path) -> set[str]:
     found: set[str] = set()
     counts: dict[str, int] = {}
