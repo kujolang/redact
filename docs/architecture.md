@@ -1,6 +1,6 @@
 # Redact Architecture
 
-Redact is a Kujo 1.5.0 command-line package with a root entrypoint, source modules,
+Redact is a Kujo 1.11.0 command-line package with a root entrypoint, source modules,
 synthetic fixtures/examples, deterministic tests, and local-only artifacts.
 
 ## Pipeline
@@ -64,7 +64,7 @@ was actually published by Redact.
 
 ## Versioned contracts
 
-Product version `1.1.0` is independent of:
+Product version `1.2.0` is independent of:
 
 - `redact-policy/v1`;
 - `redact-cli-output/v1`;

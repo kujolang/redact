@@ -3,7 +3,16 @@
 All notable Redact changes are documented here. Product versions and schema
 versions are independent contracts.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-22
+
+Redact now requires Kujo 1.11.0. The CLI, policy, audit and verifier schema majors remain unchanged.
+
+- Read each pack member from one bounded snapshot and bind interrupted receipts to the original output root.
+- Restrict audit and pack directory permissions before writing files.
+- Keep operator role labels out of durable audit events and separate staged output from audit history.
+- Reuse parsed Markdown anchors during link checks.
+
+Redact is a local review aid. Human review and domain-specific approval remain necessary before sensitive use.
 
 ## [1.1.0] - 2026-09-23
 

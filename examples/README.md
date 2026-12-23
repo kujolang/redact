@@ -7,7 +7,7 @@ retained, `example.com` is reserved for documentation, and the token is fake.
 Set the released runtime once:
 
 ```bash
-export KUJO_BIN=/path/to/kujo-1.5.0/target/release/kujo
+export KUJO_BIN=/path/to/kujo-1.11.0/target/release/kujo
 ```
 
 ## Scan and JSON output
